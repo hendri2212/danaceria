@@ -5,10 +5,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\TransactionController;
 use App\Models\Transaction;
-use App\Models\User;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', function () {
@@ -24,7 +21,7 @@ Route::middleware('guest')->group(function () {
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
 
-            return redirect()->intended(route('home'));
+            return redirect()->intended(route(Auth::user()->role === 'admin' ? 'teller' : 'home'));
         }
 
         return back()->withErrors([
@@ -34,63 +31,35 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
-    Route::get('/teller', function () {
-        if (!in_array(auth()->user()?->role, ['admin', 'teller'], true)) {
-            abort(403);
-        }
+    Route::middleware(\App\Http\Middleware\EnsureAdmin::class)->group(function () {
+        Route::get('/teller', [\App\Http\Controllers\TellerController::class, 'index'])->name('teller');
+        Route::get('/customer', fn () => redirect()->route('teller', ['view' => 'customers']))->name('customer');
+        Route::post('/transactions', [TransactionController::class, 'store'])->block(10, 10)->name('transactions.store');
+        Route::post('/transactions/transfer', [TransactionController::class, 'transfer'])->block(10, 10)->name('transactions.transfer');
+        Route::post('/teller/customers', [\App\Http\Controllers\TellerCustomerController::class, 'store'])->name('teller.customers.store');
+        Route::put('/teller/customers/{customer}', [\App\Http\Controllers\TellerCustomerController::class, 'update'])->name('teller.customers.update');
+    });
 
-        $selectedUserId = request()->query('user_id');
-        $transactions = Transaction::with('user')
-            ->when($selectedUserId, function ($query) use ($selectedUserId) {
-                $query->where('user_id', $selectedUserId);
-            })
-            ->orderByDesc('transacted_at')
-            ->orderByDesc('created_at')
-            ->paginate(10)
-            ->withQueryString();
-
-        $users = User::where('role', '!=', 'admin')
-            ->orderBy('name')
-            ->get(['id', 'name', 'email']);
-
-        $customers = User::where('role', 'customer')
-            ->orderBy('name')
-            ->get(['id', 'name', 'email']);
-
-        return view('teller', [
-            'transactions' => $transactions,
-            'users' => $users,
-            'customers' => $customers,
-            'selectedUserId' => $selectedUserId,
+    Route::get('/', function (Request $request) {
+        $validated = $request->validate([
+            'view' => ['nullable', 'in:beranda,mutasi,ringkasan,akun'],
+            'type' => ['nullable', 'in:in,out'],
+            'q' => ['nullable', 'string', 'max:100'],
         ]);
-    })->name('teller');
+        $activeView = $validated['view'] ?? 'beranda';
+        $filters = [
+            'type' => $activeView === 'mutasi' ? ($validated['type'] ?? '') : '',
+            'q' => $activeView === 'mutasi' ? trim($validated['q'] ?? '') : '',
+        ];
 
-    Route::get('/customer', function () {
-        if (!in_array(auth()->user()?->role, ['admin', 'teller'], true)) {
-            abort(403);
-        }
-
-        $customers = User::query()
-            ->where('role', 'customer')
-            ->leftJoin('transactions', 'users.id', '=', 'transactions.user_id')
-            ->select(
-                'users.id',
-                'users.name',
-                'users.email',
-                DB::raw("SUM(CASE WHEN transactions.type = 'in' THEN transactions.amount ELSE 0 END) as total_in"),
-                DB::raw("SUM(CASE WHEN transactions.type = 'out' THEN transactions.amount ELSE 0 END) as total_out")
-            )
-            ->groupBy('users.id', 'users.name', 'users.email')
-            ->orderBy('users.name')
-            ->get();
-
-        return view('customer', [
-            'customers' => $customers,
-        ]);
-    })->name('customer');
-
-    Route::get('/', function () {
         $transactions = Transaction::where('user_id', Auth::id())
+            ->when($filters['type'], fn ($query, $type) => $query->where('type', $type))
+            ->when($filters['q'] !== '', function ($query) use ($filters) {
+                $query->where(function ($search) use ($filters) {
+                    $search->where('title', 'like', '%' . $filters['q'] . '%')
+                        ->orWhere('description', 'like', '%' . $filters['q'] . '%');
+                });
+            })
             ->orderByDesc('transacted_at')
             ->orderByDesc('created_at')
             ->paginate(10)
@@ -159,6 +128,8 @@ Route::middleware('auth')->group(function () {
         $chartMax = max($dailyChart->max('inOutMax') ?? 0, 1);
 
         return view('home', [
+            'activeView' => $activeView,
+            'filters' => $filters,
             'transactions' => $transactions,
             'balance' => $balance,
             'totalIn' => $totalIn,
@@ -171,9 +142,6 @@ Route::middleware('auth')->group(function () {
             ],
         ]);
     })->name('home');
-
-    Route::post('/transactions', [TransactionController::class, 'store'])->name('transactions.store');
-    Route::post('/transactions/transfer', [TransactionController::class, 'transfer'])->name('transactions.transfer');
 
     Route::post('/logout', function (Request $request) {
         Auth::logout();

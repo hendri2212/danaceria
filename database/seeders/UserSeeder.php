@@ -17,11 +17,13 @@ class UserSeeder extends Seeder
                 'name' => 'Hendri Arifin',
                 'email' => 'cowok_cool320@yahoo.co.id',
                 'password' => 'password',
+                'role' => 'admin',
             ],
             [
                 'name' => 'Elfia Mutiara Hazna Arifin',
                 'email' => 'mutiara.hazna.arifin@gmail.com',
                 'password' => 'password',
+                'role' => 'customer',
             ],
         ];
 

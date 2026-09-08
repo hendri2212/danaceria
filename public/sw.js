@@ -1,63 +1,56 @@
-const CACHE_NAME = 'tabungan-ceria-v2';
-const STATIC_ASSETS = [
-    '/manifest.json',
-    '/icons/icon.svg'
-];
+const CACHE_NAME = "danaceria-static-v3";
+const STATIC_ASSETS = ["/manifest.json", "/icons/icon.svg"];
 
-self.addEventListener('install', (event) => {
+self.addEventListener("install", (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
+        caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)),
     );
     self.skipWaiting();
 });
 
-self.addEventListener('activate', (event) => {
+self.addEventListener("activate", (event) => {
     event.waitUntil(
-        caches.keys().then((keys) =>
-            Promise.all(
-                keys.map((key) => (key === CACHE_NAME ? null : caches.delete(key)))
-            )
-        )
+        caches
+            .keys()
+            .then((keys) =>
+                Promise.all(
+                    keys
+                        .filter(
+                            (key) =>
+                                key.startsWith("tabungan-ceria-") ||
+                                (key.startsWith("danaceria-static-") &&
+                                    key !== CACHE_NAME),
+                        )
+                        .map((key) => caches.delete(key)),
+                ),
+            ),
     );
     self.clients.claim();
 });
 
-self.addEventListener('fetch', (event) => {
-    if (event.request.method !== 'GET') {
-        return;
-    }
-
+self.addEventListener("fetch", (event) => {
     const url = new URL(event.request.url);
-    const isStaticAsset = STATIC_ASSETS.some(asset => url.pathname === asset);
-
-    // Static assets: Cache-First
-    if (isStaticAsset) {
-        event.respondWith(
-            caches.match(event.request).then((cached) => {
-                return cached || fetch(event.request).then((response) => {
-                    if (response.ok) {
-                        const copy = response.clone();
-                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-                    }
-                    return response;
-                });
-            })
-        );
+    if (
+        event.request.method !== "GET" ||
+        url.origin !== self.location.origin ||
+        !STATIC_ASSETS.includes(url.pathname)
+    )
         return;
-    }
 
-    // HTML pages: Network-First (always get fresh content, fallback to cache if offline)
+    // Only public branding assets are cached. Account pages always use the network.
     event.respondWith(
         fetch(event.request)
             .then((response) => {
-                if (response.ok && response.type === 'basic') {
+                if (response.ok) {
                     const copy = response.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+                    event.waitUntil(
+                        caches
+                            .open(CACHE_NAME)
+                            .then((cache) => cache.put(event.request, copy)),
+                    );
                 }
                 return response;
             })
-            .catch(() => {
-                return caches.match(event.request);
-            })
+            .catch(() => caches.match(event.request)),
     );
 });

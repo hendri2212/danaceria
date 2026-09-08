@@ -1,208 +1,225 @@
-@extends('welcome')
-
-@section('content')
-    <div class="mb-3">
-        <div class="d-flex justify-content-between gap-2 align-items-center p-3 rounded-4 bg-light border shadow-sm">
-            <div>
-                <a href="{{ url('/') }}" class="btn btn-outline-dark btn-sm fw-semibold">Dashboard</a>
-                @if (in_array(auth()->user()?->role, ['admin', 'teller'], true))
-                    <a href="{{ url('/teller') }}" class="btn btn-outline-primary btn-sm fw-semibold">Teller</a>
-                    <a href="{{ url('/customer') }}" class="btn btn-outline-success btn-sm fw-semibold">Customer</a>
+@extends('layouts.customer')
+@section('title', ['beranda' => 'Beranda', 'mutasi' => 'Mutasi', 'ringkasan' => 'Ringkasan', 'akun' =>
+    'Akun'][$activeView])
+@section('shell')
+    @php
+        $user = auth()->user();
+        $firstName = explode(' ', trim($user->name))[0];
+        $initials = mb_strtoupper(mb_substr($user->name, 0, 1));
+    @endphp
+    <div class="app-shell">
+        <aside class="sidebar">
+            <x-brand />
+            <div class="sidebar-label">RUANG PERSONAL</div>
+            <nav class="desktop-nav" aria-label="Navigasi utama">@include('customer-ui.navigation')</nav>
+            <div class="sidebar-bottom">
+                <div class="sidebar-note"><x-icon name="shield" /><strong>Langkah kecil hari ini.<br>Masa depan lebih
+                        berarti.</strong>
+                    <p>Mulai kebiasaan baik bersama DanaCeria.</p>
+                </div>
+                <button class="nav-item" type="button" data-dialog="bantuan"><x-icon name="help" /><span>Pusat
+                        bantuan</span></button>
+                <form method="POST" action="{{ route('logout') }}">@csrf<button class="nav-item" type="submit"><x-icon
+                            name="logout" /><span>Keluar</span></button></form>
+            </div>
+        </aside>
+        <div class="main-shell">
+            <header class="topbar">
+                <div class="desktop-breadcrumb">Personal banking <span>/</span>
+                    <strong>{{ ['beranda' => 'Beranda', 'mutasi' => 'Mutasi', 'ringkasan' => 'Ringkasan', 'akun' => 'Akun'][$activeView] }}</strong>
+                </div>
+                <div class="mobile-brand"><x-brand /></div>
+                <div class="topbar-actions"><button class="icon-button help-button" type="button" data-dialog="bantuan"
+                        aria-label="Pusat bantuan"><x-icon name="help" /></button><span class="topbar-divider"></span><a
+                        href="{{ route('home', ['view' => 'akun']) }}" class="profile-link"
+                        aria-label="Lihat akun {{ $user->name }}"><span class="avatar">{{ $initials }}</span><span
+                            class="profile-name">{{ $user->name }}<small>Akun personal</small></span><x-icon
+                            name="chevron" :size="16" /></a></div>
+            </header>
+            <main id="main-content" class="main-content">
+                @if (session('success'))
+                    <div class="notice success" role="status"><x-icon name="check" />{{ session('success') }}</div>
                 @endif
-            </div>
-            <form method="POST" action="{{ route('logout') }}" class="m-0">
-                @csrf
-                <button type="submit" class="btn btn-danger btn-sm">
-                    Logout
-                </button>
-            </form>
-        </div>
-    </div>
-    <div class="row g-3 g-lg-4">
-        {{-- Hero --}}
-        <div class="col-12">
-            <div class="p-4 p-md-5 rounded-4 bg-info-subtle border border-info-subtle shadow-sm">
-                <div class="d-flex flex-column flex-md-row align-items-md-center gap-3 gap-md-4">
-                    <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-white text-info fw-bold fs-3 shadow-sm flex-shrink-0" style="width: 64px; height: 64px;">
-                        🌈
-                    </div>
-                    <div class="flex-grow-1">
-                        <span class="badge text-bg-warning text-dark mb-2">Aplikasi Tabungan Ceria</span>
-                        <h1 class="h3 fw-bold mb-2 text-info">
-                            Tabungan Anak Pintar
-                        </h1>
-                        <p class="mb-0 text-secondary">
-                            Kumpulkan uang jajanmu, capai impianmu, dan jadikan menabung terasa seru! ✨
-                        </p>
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 justify-content-md-end">
-                        <span class="badge text-bg-primary">🎯 Target Bulanan: Rp 200.000</span>
-                        <span class="badge {{ ($todayNet ?? 0) >= 0 ? 'text-bg-success' : 'text-bg-danger' }}">
-                            🏆 Hari ini: {{ ($todayNet ?? 0) >= 0 ? '+' : '-' }}Rp {{ number_format(abs($todayNet ?? 0), 0, ',', '.') }}
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        @if (session('success'))
-            <div class="col-12">
-                <div class="alert alert-success rounded-3 border-0 shadow-sm mb-0">
-                    {{ session('success') }}
-                </div>
-            </div>
-        @endif
-
-        {{-- Balance + progress --}}
-        <div class="col-12">
-            <div class="card border-0 shadow-sm rounded-4">
-                <div class="card-body">
-                    <div class="row gy-3 align-items-center">
-                        <div class="col-12 col-md-6">
-                            <p class="text-uppercase text-secondary mb-1 small fw-semibold">Total Tabungan</p>
-                            <p class="h2 fw-bold mb-1">
-                                Rp {{ number_format($balance ?? 0, 0, ',', '.') }}
-                            </p>
-                            <p class="text-muted small mb-1">
-                                Masuk: <span class="text-success">Rp {{ number_format($totalIn ?? 0, 0, ',', '.') }}</span>
-                                · Keluar: <span class="text-danger">Rp {{ number_format($totalOut ?? 0, 0, ',', '.') }}</span>
-                            </p>
-                            <p class="text-muted small mb-0">
-                                Terakhir diperbarui:
-                                {{ ($lastUpdated ?? null)?->format('d M Y H:i') ?? 'Belum ada transaksi' }}
-                            </p>
-                        </div>
-                        <div class="col-12 col-md-6">
-                            <div class="d-flex justify-content-between small fw-semibold text-secondary mb-1">
-                                <span>Perjalanan ke target</span>
-                                <span>62%</span>
+                @if ($errors->any())
+                    <div class="notice" role="alert">{{ $errors->first() }}</div>
+                @endif
+                @if ($activeView === 'beranda')
+                    <section class="page-heading">
+                        <div>
+                            <div class="eyebrow">SELAMAT DATANG KEMBALI</div>
+                            <h1>Halo, {{ $firstName }} <span class="greeting-dot"></span></h1>
+                            <p>Langkah baik dimulai dari tabungan Anda.</p>
+                        </div><span class="date-label"><x-icon name="calendar"
+                                :size="17" />{{ now()->locale('id')->translatedFormat('l, d F Y') }}</span>
+                    </section>
+                    <div class="overview-grid">
+                        <section class="balance-card" aria-label="Saldo tabungan">
+                            <div class="balance-top"><span><x-icon name="wallet" :size="19" />Tabungan
+                                    DanaCeria</span><span class="account-badge">PERSONAL</span></div>
+                            <div class="balance-label">Saldo tersedia <button type="button" class="balance-toggle"
+                                    data-toggle-balance aria-label="Sembunyikan nominal" aria-pressed="false"><span
+                                        data-eye><x-icon name="eye" :size="18" /></span><span data-eye-off
+                                        hidden><x-icon name="eye-off" :size="18" /></span></button></div>
+                            <div class="balance-amount" data-private>Rp {{ number_format($balance, 0, ',', '.') }}</div>
+                            <div class="balance-bottom"><span><span class="status-dot"></span>Akun personal</span><span
+                                    class="balance-owner">{{ $user->name }}</span></div>
+                            <div class="card-orbit orbit-one"></div>
+                            <div class="card-orbit orbit-two"></div>
+                        </section>
+                        <section class="quick-actions panel">
+                            <div class="section-heading">
+                                <h2>Akses cepat</h2><span class="small-muted">Layanan Anda</span>
                             </div>
-                            <div class="progress bg-info-subtle rounded-pill">
-                                <div class="progress-bar progress-bar-striped bg-warning text-dark fw-semibold" role="progressbar" style="width: 62%;" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100"></div>
+                            <div class="action-grid">
+                                @foreach (['setor' => ['arrow-down', 'Setor tunai', 'mint'], 'tarik' => ['arrow-up', 'Tarik tunai', 'peach'], 'transfer' => ['transfer', 'Transfer', 'lavender']] as $key => [$icon, $label, $color])
+                                    <button type="button" class="quick-action" data-dialog="{{ $key }}"><span
+                                            class="action-icon {{ $color }}"><x-icon
+                                                :name="$icon" /></span><span>{{ $label }}</span></button>
+                                @endforeach
+                                <a class="quick-action" href="{{ route('home', ['view' => 'mutasi']) }}"><span
+                                        class="action-icon blue"><x-icon name="history" /></span><span>Mutasi</span></a>
                             </div>
-                            <div class="mt-2 d-flex flex-wrap gap-2">
-                                <span class="badge text-bg-light text-dark border border-warning">🧸 Tabungan Jajan</span>
-                                <span class="badge text-bg-light text-dark border border-success">🚲 Beli Sepeda</span>
-                            </div>
-                        </div>
+                            <p class="quick-footnote"><x-icon name="bank" :size="15" />Transaksi tunai & transfer
+                                dibantu oleh teller.</p>
+                        </section>
                     </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="row g-3">
-            <div class="col-12 col-lg-6">
-                <div class="card border-0 shadow-sm rounded-4 w-100">
-                    <div class="card-body">
-                        <div class="d-flex align-items-start justify-content-between mb-3">
-                            <div>
-                                <h2 class="h5 fw-bold mb-1">Riwayat Tabungan</h2>
-                                <p class="text-secondary mb-0">Pantau setiap kali kamu menabung 💰</p>
-                            </div>
-                            <span class="badge text-bg-info text-dark">
-                                {{ isset($transactions) ? $transactions->total() : 0 }} catatan
-                            </span>
-                        </div>
-    
-                        <div class="list-group list-group-flush">
-                            @forelse ($transactions ?? [] as $transaction)
-                                <div class="list-group-item rounded-3 border-0 px-0 d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <p class="mb-1 fw-semibold">
-                                            {{ $transaction->type === 'out' ? '-' : '+' }} Rp {{ number_format($transaction->amount, 0, ',', '.') }}
-                                        </p>
-                                        <small class="text-muted d-block">{{ $transaction->title ?? 'Tanpa judul' }}</small>
-                                        @if ($transaction->description)
-                                            <small class="text-muted d-block">{{ $transaction->description }}</small>
-                                        @endif
-                                    </div>
-                                    <div class="text-end">
-                                        <span class="badge {{ $transaction->type === 'out' ? 'text-bg-danger' : 'text-bg-success' }}">
-                                            {{ $transaction->type === 'out' ? 'Keluar' : 'Masuk' }}
-                                        </span>
-                                        <div class="text-muted small mt-1">
-                                            {{ optional($transaction->transacted_at)->format('d M Y H:i') ?? $transaction->created_at->format('d M Y H:i') }}
-                                        </div>
-                                    </div>
-                                </div>
-                            @empty
-                                <div class="list-group-item rounded-3 border-0 px-0">
-                                    <div class="d-flex align-items-center gap-2 text-muted">
-                                        <span>Belum ada transaksi. Yuk mulai menabung!</span>
-                                    </div>
-                                </div>
-                            @endforelse
-                        </div>
-
-                        @if (isset($transactions) && method_exists($transactions, 'links'))
-                            <div class="mt-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2">
-                                <p class="text-muted small mb-0">
-                                    Showing {{ $transactions->firstItem() ?? 0 }} to {{ $transactions->lastItem() ?? 0 }} of {{ $transactions->total() }} results
-                                </p>
-
-                                @if ($transactions->hasPages())
-                                    <div class="d-flex justify-content-center justify-content-md-end">
-                                        {{ $transactions->onEachSide(0)->links('vendor.pagination.bootstrap-5-no-summary') }}
-                                    </div>
-                                @endif
+                    <div class="totals-grid">@include('customer-ui.totals')</div>
+                    <div class="detail-grid">
+                        <section class="panel transaction-panel">
+                            <div class="section-heading">
+                                <div>
+                                    <h2>Transaksi terbaru</h2>
+                                    <p>Aktivitas terakhir tabungan Anda.</p>
+                                </div><a class="text-link" href="{{ route('home', ['view' => 'mutasi']) }}">Lihat
+                                    semua<x-icon name="arrow-right" :size="16" /></a>
+                            </div>@include('customer-ui.transactions', ['rows' => $transactions->take(5)])
+                        </section>
+                        @include('customer-ui.chart')
+                    </div>
+                    <section class="saving-banner"><span class="banner-icon"><x-icon name="spark"
+                                :size="28" /></span>
+                        <div><span class="eyebrow">KEBIASAAN KECIL, DAMPAK BESAR</span>
+                            <h2>Menabung hari ini, tenang di kemudian hari.</h2>
+                            <p>Pantau tabungan secara rutin dan bangun kebiasaan baik Anda.</p>
+                        </div><a href="{{ route('home', ['view' => 'ringkasan']) }}" class="banner-link">Lihat
+                            ringkasan<x-icon name="arrow-right" :size="18" /></a>
+                    </section>
+                @elseif($activeView === 'mutasi')
+                    <section class="page-heading">
+                        <div>
+                            <div class="eyebrow">AKTIVITAS TABUNGAN</div>
+                            <h1>Mutasi rekening</h1>
+                            <p>Setiap transaksi, tercatat dengan jelas.</p>
+                        </div><span class="count-badge">{{ $transactions->total() }} transaksi</span>
+                    </section>
+                    <section class="panel history-panel">
+                        <form method="GET" action="{{ route('home') }}" class="filter-form"><input type="hidden"
+                                name="view" value="mutasi">
+                            <div class="search-input"><x-icon name="search" :size="20" /><input type="search"
+                                    name="q" value="{{ $filters['q'] }}" placeholder="Cari judul atau keterangan"
+                                    aria-label="Cari transaksi" maxlength="100"></div><label class="filter-select"><span
+                                    class="sr-only">Jenis transaksi</span><select name="type">
+                                    <option value="">Semua transaksi</option>
+                                    <option value="in" @selected($filters['type'] === 'in')>Uang masuk</option>
+                                    <option value="out" @selected($filters['type'] === 'out')>Uang keluar</option>
+                                </select></label><button type="submit" class="primary-button">Terapkan</button>
+                            @if ($filters['q'] || $filters['type'])
+                                <a class="text-link" href="{{ route('home', ['view' => 'mutasi']) }}">Reset</a>
+                            @endif
+                        </form>
+                        @include('customer-ui.transactions', [
+                            'rows' => $transactions,
+                            'filtered' => (bool) ($filters['q'] || $filters['type']),
+                        ])
+                        @if ($transactions->total())
+                            <div class="pagination-footer"><span>Menampilkan
+                                    {{ $transactions->firstItem() }}–{{ $transactions->lastItem() }} dari
+                                    {{ $transactions->total() }} transaksi</span>
+                                <nav class="pagination" aria-label="Halaman transaksi">
+                                    @if ($transactions->previousPageUrl())
+                                        <a href="{{ $transactions->previousPageUrl() }}" rel="prev"
+                                            aria-label="Halaman sebelumnya">←</a>
+                                    @endif
+                                    <span>
+                                        {{ $transactions->currentPage() }} / {{ $transactions->lastPage() }}</span>
+                                    @if ($transactions->nextPageUrl())
+                                        <a href="{{ $transactions->nextPageUrl() }}" rel="next"
+                                            aria-label="Halaman berikutnya">→</a>
+                                    @endif
+                                </nav>
                             </div>
                         @endif
-                    </div>
-                </div>
-            </div>
-            <div class="col-12 col-lg-6">
-                <div class="card border-0 shadow-sm rounded-4">
-                    <div class="card-body">
-                        <div class="d-flex align-items-start justify-content-between mb-3">
-                            <div>
-                                <h2 class="h5 fw-bold mb-1">Grafik Tabungan</h2>
-                                <p class="text-secondary mb-0">Perkembangan 7 hari terakhir</p>
-                            </div>
-                            <span class="badge text-bg-light text-dark">Live data</span>
+                    </section>
+                @elseif($activeView === 'ringkasan')
+                    <section class="page-heading">
+                        <div>
+                            <div class="eyebrow">GAMBARAN KEUANGAN ANDA</div>
+                            <h1>Ringkasan tabungan</h1>
+                            <p>Kenali aktivitas tabungan Anda dari waktu ke waktu.</p>
                         </div>
-                        @php
-                            $chartData = $chart['daily'] ?? [];
-                            $chartMax = $chart['max'] ?? 1;
-                        @endphp
-    
-                        @forelse ($chartData as $day)
-                            <div class="mb-3">
-                                <div class="d-flex justify-content-between align-items-center small fw-semibold mb-1">
-                                    <span>{{ $day['label'] }}</span>
-                                    <span class="{{ $day['net'] >= 0 ? 'text-success' : 'text-danger' }}">
-                                        {{ $day['net'] >= 0 ? '+' : '-' }}Rp {{ number_format(abs($day['net']), 0, ',', '.') }}
-                                    </span>
-                                </div>
-                                <div class="progress bg-info-subtle rounded-pill" style="height: 12px;">
-                                    <div class="progress-bar bg-success" role="progressbar"
-                                        style="width: {{ $chartMax > 0 ? ($day['in'] / $chartMax) * 100 : 0 }}%;"
-                                        aria-valuenow="{{ $day['in'] }}" aria-valuemin="0" aria-valuemax="{{ $chartMax }}">
-                                    </div>
-                                    <div class="progress-bar bg-danger" role="progressbar"
-                                        style="width: {{ $chartMax > 0 ? ($day['out'] / $chartMax) * 100 : 0 }}%;"
-                                        aria-valuenow="{{ $day['out'] }}" aria-valuemin="0" aria-valuemax="{{ $chartMax }}">
-                                    </div>
-                                </div>
-                                <div class="d-flex justify-content-between text-muted small mt-1">
-                                    <span>Masuk: Rp {{ number_format($day['in'], 0, ',', '.') }}</span>
-                                    <span>Keluar: Rp {{ number_format($day['out'], 0, ',', '.') }}</span>
-                                </div>
+                    </section>
+                    <div class="totals-grid">@include('customer-ui.totals')</div>
+                    <div class="detail-grid summary-grid">@include('customer-ui.chart')<section
+                            class="panel summary-balance"><span class="action-icon mint"><x-icon name="wallet" /></span>
+                            <h2>Total saldo tabungan</h2><strong data-private>Rp
+                                {{ number_format($balance, 0, ',', '.') }}</strong>
+                            <p>Dihitung dari seluruh uang masuk dikurangi seluruh uang keluar.</p>
+                            <div class="update-note"><x-icon name="history" :size="18" /><span>Transaksi
+                                    terakhir<br><strong>{{ $lastUpdated?->locale('id')->translatedFormat('d F Y, H:i') ?? 'Belum ada transaksi' }}</strong></span>
                             </div>
-                        @empty
-                            <div class="p-4 border border-2 border-info-subtle rounded-4 text-center text-secondary fw-semibold">
-                                Belum ada data transaksi untuk grafik.
-                            </div>
-                        @endforelse
+                        </section>
                     </div>
-                </div>
-            </div>
+                @else
+                    <section class="page-heading">
+                        <div>
+                            <div class="eyebrow">RUANG PERSONAL</div>
+                            <h1>Akun saya</h1>
+                            <p>Informasi akun dan akses layanan Anda.</p>
+                        </div>
+                    </section>
+                    <div class="account-grid">
+                        <section class="panel account-panel"><span class="avatar avatar-large">{{ $initials }}</span>
+                            <h2>{{ $user->name }}</h2><span class="count-badge">Akun personal</span>
+                            <dl>
+                                <div>
+                                    <dt>Nama lengkap</dt>
+                                    <dd>{{ $user->name }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Alamat email</dt>
+                                    <dd>{{ $user->email }}</dd>
+                                </div>
+                            </dl>
+                            <p class="small-muted">Untuk memperbarui data akun, hubungi petugas teller.</p>
+                        </section>
+                        <section class="panel account-options">
+                            <h2>Layanan & keamanan</h2><button class="settings-row" type="button"
+                                data-dialog="bantuan"><span class="action-icon mint"><x-icon
+                                        name="help" /></span><span><strong>Pusat bantuan</strong><small>Informasi
+                                        layanan tabungan</small></span><x-icon name="chevron"
+                                    :size="18" /></button><button class="settings-row" type="button"
+                                data-dialog="keamanan"><span class="action-icon blue"><x-icon
+                                        name="shield" /></span><span><strong>Keamanan akun</strong><small>Jaga akses akun
+                                        Anda</small></span><x-icon name="chevron" :size="18" /></button>
+                            @if ($user->role === 'admin')
+                                <a class="settings-row" href="{{ route('teller') }}"><span
+                                        class="action-icon lavender"><x-icon name="bank" /></span><span><strong>Ruang
+                                            teller</strong><small>Akses khusus petugas</small></span><x-icon name="chevron"
+                                        :size="18" /></a>
+                            @endif
+                            <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit"
+                                    class="settings-row logout-row"><span class="action-icon peach"><x-icon
+                                            name="logout" /></span><span><strong>Keluar dari akun</strong><small>Akhiri
+                                            sesi pada perangkat ini</small></span><x-icon name="chevron"
+                                        :size="18" /></button></form>
+                        </section>
+                    </div>
+                @endif
+                <footer class="app-footer"><span>© {{ now()->year }} DanaCeria</span><span><x-icon name="shield"
+                            :size="14" />Tabungan Anda, dalam genggaman.</span></footer>
+            </main>
         </div>
-
-        {{-- Footer --}}
-        <div class="col-12">
-            <div class="text-center text-muted py-3 small">
-                Tetap semangat menabung! Setiap rupiah sangat berharga 💪
-            </div>
-        </div>
+        <nav class="bottom-nav" aria-label="Navigasi mobile">@include('customer-ui.navigation')</nav>
     </div>
+    @include('customer-ui.dialogs')
 @endsection
