@@ -50,7 +50,7 @@
                             <h1>Halo, {{ $firstName }} <span class="greeting-dot"></span></h1>
                             <p>Langkah baik dimulai dari tabungan Anda.</p>
                         </div><span class="date-label"><x-icon name="calendar"
-                                :size="17" />{{ now()->locale('id')->translatedFormat('l, d F Y') }}</span>
+                                :size="17" /><x-local-time :value="now()" format="long" /></span>
                     </section>
                     <div class="overview-grid">
                         <section class="balance-card" aria-label="Saldo tabungan">
@@ -165,7 +165,7 @@
                                 {{ number_format($balance, 0, ',', '.') }}</strong>
                             <p>Dihitung dari seluruh uang masuk dikurangi seluruh uang keluar.</p>
                             <div class="update-note"><x-icon name="history" :size="18" /><span>Transaksi
-                                    terakhir<br><strong>{{ $lastUpdated?->locale('id')->translatedFormat('d F Y, H:i') ?? 'Belum ada transaksi' }}</strong></span>
+                                    terakhir<br><strong><x-local-time :value="$lastUpdated" /></strong></span>
                             </div>
                         </section>
                     </div>

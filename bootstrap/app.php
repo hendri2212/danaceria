@@ -11,7 +11,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->encryptCookies(except: ['browser_timezone']);
+        $middleware->web(append: [\App\Http\Middleware\BrowserTimezone::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

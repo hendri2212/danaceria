@@ -7,8 +7,8 @@
         <details class="transaction-item">
             <summary><span class="transaction-icon {{ $incoming ? 'mint' : 'peach' }}"><x-icon :name="$incoming ? 'arrow-down' : 'arrow-up'"
                         :size="20" /></span><span
-                    class="transaction-info"><strong>{{ $transaction->title ?: ($incoming ? 'Setoran tabungan' : 'Penarikan tabungan') }}</strong><small>{{ $date?->locale('id')->translatedFormat('d M Y') }}
-                        <span>· {{ $date?->format('H:i') }}</span></small></span><span class="transaction-value"><strong
+                    class="transaction-info"><strong>{{ $transaction->title ?: ($incoming ? 'Setoran tabungan' : 'Penarikan tabungan') }}</strong><small><x-local-time :value="$date" format="date" />
+                        <span>· <x-local-time :value="$date" format="time" /></span></small></span><span class="transaction-value"><strong
                         class="{{ $incoming ? 'text-green' : '' }}" data-private>{{ $incoming ? '+' : '−' }} Rp
                         {{ number_format($transaction->amount, 0, ',', '.') }}</strong><small>{{ $incoming ? 'Uang masuk' : 'Uang keluar' }}</small></span><x-icon
                     name="chevron" :size="15" class="transaction-chevron" /></summary>

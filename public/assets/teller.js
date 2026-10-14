@@ -83,6 +83,7 @@
                 ? new Date(date).toLocaleString("id-ID", {
                       dateStyle: "long",
                       timeStyle: "short",
+                      timeZone: form.elements.timezone.value || undefined,
                   })
                 : "Saat transaksi diproses",
         );

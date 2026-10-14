@@ -1282,3 +1282,8 @@
         scrollbar-width: thin;
     }
 }
+
+.transaction-time-editor { margin: 16px 0; }
+.transaction-time-editor > summary { cursor: pointer; }
+.transaction-time-editor form { display: grid; gap: 12px; margin-top: 12px; max-width: 420px; }
+.transaction-time-editor button { justify-self: start; }

@@ -125,6 +125,95 @@ class TellerTest extends TestCase
         $this->assertDatabaseCount('transactions', 0);
     }
 
+    public function test_local_backdated_transactions_are_stored_in_utc_and_future_times_are_rejected(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-10-14 08:00:00', 'UTC'));
+        $customer = $this->user();
+        $recipient = $this->user();
+        $this->actingAs($this->user('admin'));
+        $this->post('/transactions', $this->payload([
+            'user_id' => $customer->id, 'type' => 'in',
+            'transacted_at' => '2026-10-14T10:00', 'timezone' => 'Asia/Makassar',
+        ]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('transactions', ['user_id' => $customer->id, 'transacted_at' => '2026-10-14 02:00:00', 'created_at' => '2026-10-14 08:00:00']);
+        $this->post('/transactions/transfer', $this->payload([
+            'from_user_id' => $customer->id, 'to_user_id' => $recipient->id,
+            'transacted_at' => '2026-10-14T09:00', 'timezone' => 'Asia/Jakarta',
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame(3, Transaction::where('transacted_at', '2026-10-14 02:00:00')->count());
+        $future = $this->payload(['user_id' => $customer->id, 'type' => 'in', 'transacted_at' => '2026-10-14T17:00', 'timezone' => 'Asia/Makassar']);
+        $this->post('/transactions', $future)->assertSessionHasErrors('transacted_at')->assertSessionHasInput('transacted_at', '2026-10-14T17:00');
+        $this->post('/transactions', array_merge($future, ['timezone' => 'Invalid/Zone']))->assertSessionHasErrors('timezone');
+        $this->assertDatabaseCount('transactions', 3);
+    }
+
+    public function test_admin_filters_and_daily_totals_use_browser_timezone(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-10-14 02:00:00', 'UTC'));
+        $customer = $this->user();
+        Transaction::create(['user_id' => $customer->id, 'type' => 'in', 'amount' => 100000, 'transacted_at' => '2026-10-13 16:30:00']);
+        $this->actingAs($this->user('admin'))->withUnencryptedCookie('browser_timezone', 'Asia/Makassar');
+        $this->get('/teller?view=riwayat&from=2026-10-14&to=2026-10-14')
+            ->assertOk()->assertViewHas('transactions', fn ($rows) => $rows->total() === 1)
+            ->assertViewHas('metrics', fn ($metrics) => $metrics['todayIn'] === 100000)
+            ->assertSee('00:30 WITA')->assertSee('2026-10-13T16:30:00+00:00');
+        $this->withUnencryptedCookie('browser_timezone', 'Asia/Jakarta');
+        $this->get('/teller?view=riwayat&from=2026-10-14&to=2026-10-14')
+            ->assertViewHas('transactions', fn ($rows) => $rows->total() === 0)
+            ->assertViewHas('metrics', fn ($metrics) => $metrics['todayIn'] === 0);
+    }
+
+    public function test_admin_can_correct_transaction_time_without_changing_financial_data(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-10-14 08:00:00', 'UTC'));
+        $customer = $this->user();
+        $this->deposit($customer);
+        $record = $customer->transactions()->firstOrFail();
+        $original = $record->only(['user_id', 'type', 'amount', 'title', 'description', 'created_at']);
+        $history = '/teller?view=riwayat&user_id='.$customer->id;
+        $this->actingAs($this->user('admin'))->withUnencryptedCookie('browser_timezone', 'Asia/Makassar');
+        $this->get($history)->assertOk()->assertSee('Edit tanggal & jam', false)
+            ->assertSee(route('transactions.update-time', $record->id), false);
+        $this->from($history)->patch('/transactions/'.$record->id.'/time', [
+            'transacted_at' => '2026-10-14T10:00', 'timezone' => 'Asia/Makassar',
+            'amount' => 1, 'user_id' => $this->user()->id, 'type' => 'out',
+        ])->assertRedirect($history)->assertSessionHasNoErrors();
+        $this->assertSame('2026-10-14 02:00:00', $record->fresh()->transacted_at->format('Y-m-d H:i:s'));
+        $this->assertEquals($original, $record->fresh()->only(array_keys($original)));
+        $this->assertDatabaseCount('transactions', 1);
+        $this->withUnencryptedCookie('browser_timezone', 'Asia/Jakarta');
+        $this->get($history)->assertSee('09:00 WIB')->assertSee('value="2026-10-14T09:00"', false);
+        $this->actingAs($customer)->get('/?view=mutasi')->assertSee('09:00 WIB');
+    }
+
+    public function test_time_edits_require_admin_and_reject_invalid_values_without_writes(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-10-14 08:00:00', 'UTC'));
+        $customer = $this->user();
+        $this->deposit($customer);
+        $record = $customer->transactions()->firstOrFail();
+        $original = $record->transacted_at->toDateTimeString();
+        $url = '/transactions/'.$record->id.'/time';
+        $valid = ['transacted_at' => '2026-10-14T10:00', 'timezone' => 'Asia/Makassar'];
+        $this->patch($url, $valid)->assertRedirect(route('login'));
+        foreach (['customer', 'teller'] as $role) {
+            $this->actingAs($this->user($role))->patch($url, $valid)->assertForbidden();
+        }
+        $this->actingAs($this->user('admin'));
+        foreach (['', 'invalid', '2026-10-14T17:00'] as $date) {
+            $this->from('/teller?view=riwayat')->patch($url, array_merge($valid, [
+                'transacted_at' => $date, 'editing_transaction' => $record->id,
+            ]))->assertSessionHasErrors('transacted_at');
+        }
+        $this->get('/teller?view=riwayat')->assertOk()->assertSee('value="2026-10-14T17:00"', false);
+        $this->patch($url, array_merge($valid, ['timezone' => 'Invalid/Zone']))->assertSessionHasErrors('timezone');
+        $this->patch($url, ['transacted_at' => $valid['transacted_at']])->assertSessionHasErrors('timezone');
+        $this->patch('/transactions/999999/time', $valid)->assertNotFound();
+        $nonCustomer = Transaction::create(['user_id' => $this->user('admin')->id, 'type' => 'in', 'amount' => 100, 'transacted_at' => now()]);
+        $this->patch('/transactions/'.$nonCustomer->id.'/time', $valid)->assertNotFound();
+        $this->assertSame($original, $record->fresh()->transacted_at->toDateTimeString());
+    }
+
     public function test_history_filters_and_pagination(): void
     {
         $customer = $this->user();

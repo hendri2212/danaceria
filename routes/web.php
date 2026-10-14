@@ -35,6 +35,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/teller', [\App\Http\Controllers\TellerController::class, 'index'])->name('teller');
         Route::get('/customer', fn () => redirect()->route('teller', ['view' => 'customers']))->name('customer');
         Route::post('/transactions', [TransactionController::class, 'store'])->block(10, 10)->name('transactions.store');
+        Route::patch('/transactions/{transaction}/time', [TransactionController::class, 'updateTime'])->whereNumber('transaction')->name('transactions.update-time');
         Route::post('/transactions/transfer', [TransactionController::class, 'transfer'])->block(10, 10)->name('transactions.transfer');
         Route::post('/teller/customers', [\App\Http\Controllers\TellerCustomerController::class, 'store'])->name('teller.customers.store');
         Route::put('/teller/customers/{customer}', [\App\Http\Controllers\TellerCustomerController::class, 'update'])->name('teller.customers.update');
@@ -65,8 +66,9 @@ Route::middleware('auth')->group(function () {
             ->paginate(10)
             ->withQueryString();
 
-        $todayStart = now()->startOfDay();
-        $todayEnd = now()->endOfDay();
+        $timezone = $request->attributes->get('browser_timezone', 'UTC');
+        $todayStart = now($timezone)->startOfDay()->utc();
+        $todayEnd = now($timezone)->endOfDay()->utc();
 
         $summary = Transaction::where('user_id', Auth::id())
             ->selectRaw("SUM(CASE WHEN type = 'in' THEN amount ELSE 0 END) as total_in")
@@ -92,22 +94,23 @@ Route::middleware('auth')->group(function () {
         $balance = $totalIn - $totalOut;
         $lastUpdated = $summary->last_time ? Carbon::parse($summary->last_time) : null;
 
-        $chartStart = now()->subDays(6)->startOfDay();
+        $chartStart = now($timezone)->subDays(6)->startOfDay();
+        $chartStartUtc = $chartStart->copy()->utc();
         $chartRows = Transaction::where('user_id', Auth::id())
-            ->where(function ($query) use ($chartStart) {
-                $query->where('transacted_at', '>=', $chartStart)
-                    ->orWhere(function ($sub) use ($chartStart) {
+            ->where(function ($query) use ($chartStartUtc) {
+                $query->where('transacted_at', '>=', $chartStartUtc)
+                    ->orWhere(function ($sub) use ($chartStartUtc) {
                         $sub->whereNull('transacted_at')
-                            ->where('created_at', '>=', $chartStart);
+                            ->where('created_at', '>=', $chartStartUtc);
                     });
             })
             ->get();
 
-        $dailyChart = collect(range(0, 6))->map(function (int $index) use ($chartStart, $chartRows) {
+        $dailyChart = collect(range(0, 6))->map(function (int $index) use ($chartStart, $chartRows, $timezone) {
             $date = $chartStart->copy()->addDays($index)->toDateString();
 
-            $rowsForDay = $chartRows->filter(function (Transaction $transaction) use ($date) {
-                $dateToCompare = optional($transaction->transacted_at ?? $transaction->created_at)->toDateString();
+            $rowsForDay = $chartRows->filter(function (Transaction $transaction) use ($date, $timezone) {
+                $dateToCompare = optional(($transaction->transacted_at ?? $transaction->created_at)?->copy()->setTimezone($timezone))->toDateString();
                 return $dateToCompare === $date;
             });
 

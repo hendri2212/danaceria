@@ -66,7 +66,7 @@
                     </div>
                     @if ($activeView === 'dashboard')
                         <span class="date-label"><x-icon name="calendar"
-                                :size="17" />{{ now()->locale('id')->translatedFormat('l, d F Y') }}</span>
+                                :size="17" /><x-local-time :value="now()" format="long" /></span>
                     @elseif($activeView === 'riwayat')
                         <a class="primary-button heading-action"
                             href="{{ route('teller', ['view' => 'transaksi']) }}"><x-icon name="transfer"

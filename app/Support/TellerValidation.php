@@ -13,6 +13,7 @@ class TellerValidation
         'exists' => ':attribute tidak ditemukan atau bukan akun customer.',
         'in' => 'Pilihan :attribute tidak valid.',
         'uuid' => 'Formulir tidak valid. Muat ulang halaman dan coba kembali.',
+        'timezone' => 'Zona waktu tidak valid. Muat ulang halaman dan coba kembali.',
         'date' => ':attribute tidak valid.',
         'date_format' => ':attribute harus menggunakan format tanggal yang benar.',
         'after_or_equal' => 'Tanggal akhir harus sama atau setelah tanggal awal.',
@@ -34,7 +35,7 @@ class TellerValidation
         'name' => 'Nama lengkap', 'email' => 'Alamat email', 'password' => 'Kata sandi',
         'user_id' => 'Customer', 'from_user_id' => 'Pengirim', 'to_user_id' => 'Penerima',
         'amount' => 'Nominal transaksi', 'title' => 'Judul transaksi', 'description' => 'Keterangan',
-        'transacted_at' => 'Tanggal transaksi', 'from' => 'Tanggal awal', 'to' => 'Tanggal akhir',
+        'timezone' => 'Zona waktu', 'transacted_at' => 'Tanggal transaksi', 'from' => 'Tanggal awal', 'to' => 'Tanggal akhir',
         'type' => 'jenis transaksi', 'view' => 'halaman', 'action' => 'layanan',
         'edit' => 'Customer', 'q' => 'Pencarian', 'request_token' => 'Token formulir',
     ];

@@ -82,6 +82,21 @@ class CustomerDashboardTest extends TestCase
             ->assertViewHas('transactions', fn ($rows) => $rows->count() === 2 && str_contains($rows->previousPageUrl(), 'q=rutin'));
     }
 
+    public function test_customer_timezone_controls_history_daily_summary_and_chart(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-10-14 02:00:00', 'UTC'));
+        $customer = $this->customer();
+        Transaction::create(['user_id' => $customer->id, 'type' => 'in', 'amount' => 100000, 'transacted_at' => '2026-10-13 16:30:00']);
+        $this->actingAs($customer)->withUnencryptedCookie('browser_timezone', 'Asia/Makassar');
+        $this->get('/')->assertOk()->assertSee('00:30 WITA')
+            ->assertViewHas('todayNet', 100000)
+            ->assertViewHas('chart', fn ($chart) => $chart['daily']->last()['in'] === 100000);
+        $this->withUnencryptedCookie('browser_timezone', 'Asia/Jakarta');
+        $this->get('/')->assertOk()->assertSee('23:30 WIB')
+            ->assertViewHas('todayNet', 0)
+            ->assertViewHas('chart', fn ($chart) => $chart['daily']->last()['in'] === 0 && $chart['daily'][5]['in'] === 100000);
+    }
+
     public function test_only_admin_can_reach_teller_from_account(): void
     {
         $staff = User::factory()->create(['role' => 'admin']);

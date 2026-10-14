@@ -8,12 +8,12 @@
             $time = $transaction->transacted_at ?? $transaction->created_at;
             $reference = 'DC-' . str_pad((string) $transaction->id, 6, '0', STR_PAD_LEFT);
         @endphp
-        <details class="ledger-row">
+        <details class="ledger-row" @if ((string) old('editing_transaction') === (string) $transaction->id) open @endif>
             <summary><span class="ledger-person"><span class="transaction-icon {{ $incoming ? 'mint' : 'peach' }}"><x-icon
                             :name="$incoming ? 'arrow-down' : 'arrow-up'"
                             :size="20" /></span><span><strong>{{ $transaction->user?->name ?? 'Customer tidak tersedia' }}</strong><small>{{ $transaction->title ?: ($incoming ? 'Uang masuk' : 'Uang keluar') }}</small></span></span><span
                     class="ledger-reference">{{ $reference }}</span><span
-                    class="ledger-date">{{ $time?->format('d M Y') }}<small>{{ $time?->format('H:i') }}</small></span><span
+                    class="ledger-date"><x-local-time :value="$time" format="date" /><small><x-local-time :value="$time" format="time" /></small></span><span
                     class="ledger-amount {{ $incoming ? 'text-green' : '' }}"><strong>{{ $incoming ? '+' : '−' }} Rp
                         {{ number_format($transaction->amount, 0, ',', '.') }}</strong><small>{{ $incoming ? 'Uang masuk' : 'Uang keluar' }}</small></span><x-icon
                     name="chevron" :size="16" class="ledger-chevron" /></summary>
@@ -29,7 +29,7 @@
                     </div>
                     <div>
                         <dt>Tanggal transaksi</dt>
-                        <dd>{{ $time?->format('d M Y, H:i') }}</dd>
+                        <dd><x-local-time :value="$time" /></dd>
                     </div>
                     <div>
                         <dt>Judul transaksi</dt>
@@ -39,7 +39,27 @@
                         <dt>Keterangan</dt>
                         <dd>{{ $transaction->description ?: 'Tidak ada keterangan tambahan.' }}</dd>
                     </div>
-                </dl><a class="text-link"
+                </dl>
+                @if ($activeView === 'riwayat')
+                    <details class="transaction-time-editor" @if ((string) old('editing_transaction') === (string) $transaction->id) open @endif>
+                        <summary class="text-link">Edit tanggal & jam</summary>
+                        <form action="{{ route('transactions.update-time', $transaction->id) }}" method="POST">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="editing_transaction" value="{{ $transaction->id }}">
+                            <input type="hidden" name="timezone" data-browser-timezone value="{{ request()->attributes->get('browser_timezone', 'UTC') }}">
+                            <div class="admin-field">
+                                <label for="edit-time-{{ $transaction->id }}">Tanggal & jam transaksi</label>
+                                <input id="edit-time-{{ $transaction->id }}" type="datetime-local" name="transacted_at" required
+                                    value="{{ (string) old('editing_transaction') === (string) $transaction->id ? old('transacted_at') : $time?->copy()->setTimezone(request()->attributes->get('browser_timezone', 'UTC'))->format('Y-m-d\TH:i') }}"
+                                    max="{{ now(request()->attributes->get('browser_timezone', 'UTC'))->format('Y-m-d\TH:i') }}">
+                                <small>Zona waktu komputer: <span data-timezone-label>{{ request()->attributes->get('browser_timezone', 'UTC') }}</span>. Hanya tanggal dan jam catatan ini yang diperbarui.</small>
+                            </div>
+                            <button class="primary-button" type="submit">Simpan tanggal & jam</button>
+                        </form>
+                    </details>
+                @endif
+                <a class="text-link"
                     href="{{ route('teller', ['view' => 'riwayat', 'user_id' => $transaction->user_id]) }}">Lihat
                     seluruh riwayat customer<x-icon name="arrow-right" :size="16" /></a>
             </div>

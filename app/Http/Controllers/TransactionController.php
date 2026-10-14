@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Transaction;
 use App\Services\TellerTransactions;
 use App\Support\TellerValidation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -18,6 +20,8 @@ class TransactionController extends Controller
             'user_id' => ['required', 'integer', Rule::exists('users', 'id')->where('role', 'customer')],
         ], TellerValidation::MESSAGES, TellerValidation::ATTRIBUTES);
 
+        $data = $this->normalizeTime($data);
+
         return $this->process($request, $data, fn () => $service->record($data));
     }
 
@@ -29,7 +33,32 @@ class TransactionController extends Controller
             'to_user_id' => ['required', 'integer', 'different:from_user_id', Rule::exists('users', 'id')->where('role', 'customer')],
         ], TellerValidation::MESSAGES, TellerValidation::ATTRIBUTES);
 
+        $data = $this->normalizeTime($data);
+
         return $this->process($request, $data, fn () => $service->transfer($data));
+    }
+
+    public function updateTime(Request $request, int $transaction)
+    {
+        abort_unless($request->user()?->role === 'admin', 403);
+        $record = Transaction::whereHas('user', fn ($query) => $query->where('role', 'customer'))->findOrFail($transaction);
+        $rules = $this->timeRules();
+        $rules['timezone'] = ['required', 'timezone'];
+        $rules['transacted_at'][0] = 'required';
+        $data = $request->validate($rules, TellerValidation::MESSAGES, TellerValidation::ATTRIBUTES);
+        $record->update($this->normalizeTime($data));
+
+        return back()->with('success', 'Tanggal dan jam transaksi berhasil diperbarui.');
+    }
+
+    private function normalizeTime(array $data): array
+    {
+        if (! empty($data['transacted_at'])) {
+            $data['transacted_at'] = Carbon::parse($data['transacted_at'], ($data['timezone'] ?? null) ?: 'UTC')->utc()->toDateTimeString();
+        }
+        unset($data['timezone']);
+
+        return $data;
     }
 
     private function commonRules(): array
@@ -39,7 +68,22 @@ class TransactionController extends Controller
             'amount' => ['required', 'integer', 'min:1', 'max:1000000000000'],
             'title' => ['nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:500'],
-            'transacted_at' => ['nullable', 'date', 'before_or_equal:now'],
+        ] + $this->timeRules();
+    }
+
+    private function timeRules(): array
+    {
+        return [
+            'timezone' => ['nullable', 'timezone'],
+            'transacted_at' => ['nullable', 'date', function ($attribute, $value, $fail) {
+                $timezone = request()->input('timezone') ?: 'UTC';
+                if (! is_string($timezone) || ! is_string($value) || ! in_array($timezone, timezone_identifiers_list(), true) || strtotime($value) === false) {
+                    return;
+                }
+                if (Carbon::parse($value, $timezone)->isFuture()) {
+                    $fail(TellerValidation::MESSAGES['before_or_equal']);
+                }
+            }],
         ];
     }
 

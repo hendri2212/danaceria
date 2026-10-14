@@ -25,7 +25,8 @@
                     name="arrow-right" :size="16" /></a>
         @else
             <form method="POST" action="{{ route($isTransfer ? 'transactions.transfer' : 'transactions.store') }}"
-                class="admin-form" data-transaction-form data-operation="{{ $operationTitle }}">@csrf<input
+                class="admin-form" data-transaction-form data-operation="{{ $operationTitle }}">@csrf
+                    <input type="hidden" name="timezone" data-browser-timezone value="{{ request()->attributes->get('browser_timezone', 'UTC') }}"><input
                     type="hidden" name="request_token"
                     value="{{ old('request_token', (string) \Illuminate\Support\Str::uuid()) }}">
                 @unless ($isTransfer)
@@ -71,8 +72,8 @@
                     <div class="admin-field"><label for="transaction-date">Tanggal & waktu
                             <small>Opsional</small></label><input id="transaction-date" name="transacted_at"
                             type="datetime-local" value="{{ old('transacted_at') }}"
-                            max="{{ now()->format('Y-m-d\TH:i') }}"><small>Kosongkan untuk waktu saat transaksi
-                            diproses. Zona waktu: {{ config('app.timezone') }}.</small></div>
+                            max="{{ now(request()->attributes->get('browser_timezone', 'UTC'))->format('Y-m-d\TH:i') }}"><small>Kosongkan untuk waktu saat transaksi
+                            diproses. Zona waktu komputer: <span data-timezone-label>{{ request()->attributes->get('browser_timezone', 'UTC') }}</span>.</small></div>
                 </div>
                 <div class="admin-field"><label for="transaction-description">Keterangan <small>Opsional</small></label>
                     <textarea id="transaction-description" name="description" rows="3" maxlength="500"

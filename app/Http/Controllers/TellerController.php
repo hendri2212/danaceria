@@ -6,6 +6,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Support\TellerValidation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -28,16 +29,18 @@ class TellerController extends Controller
         $activeView = $filters['view'];
         $action = $filters['action'];
 
+        $timezone = $request->attributes->get('browser_timezone', 'UTC');
+        $localNow = now($timezone);
         $base = Transaction::whereHas('user', fn ($query) => $query->where('role', 'customer'));
         $totals = (clone $base)->selectRaw("COALESCE(SUM(CASE WHEN type = 'in' THEN amount ELSE -amount END), 0) as balance")->first();
-        $today = (clone $base)->whereBetween(DB::raw('COALESCE(transacted_at, created_at)'), [now()->startOfDay(), now()->endOfDay()])
+        $today = (clone $base)->whereBetween(DB::raw('COALESCE(transacted_at, created_at)'), [$localNow->copy()->startOfDay()->utc(), $localNow->copy()->endOfDay()->utc()])
             ->selectRaw("COALESCE(SUM(CASE WHEN type = 'in' THEN amount ELSE 0 END), 0) as total_in")
             ->selectRaw("COALESCE(SUM(CASE WHEN type = 'out' THEN amount ELSE 0 END), 0) as total_out")
             ->selectRaw('COUNT(*) as count')->first();
         $metrics = ['balance' => (int) $totals->balance, 'todayIn' => (int) $today->total_in, 'todayOut' => (int) $today->total_out, 'todayCount' => (int) $today->count, 'customers' => User::where('role', 'customer')->count()];
 
         $transactions = (clone $base)->with('user:id,name,email')
-            ->when($activeView === 'riwayat', function ($query) use ($filters) {
+            ->when($activeView === 'riwayat', function ($query) use ($filters, $timezone) {
                 $query->when($filters['user_id'], fn ($q, $id) => $q->where('user_id', $id))
                     ->when($filters['type'], fn ($q, $type) => $q->where('type', $type))
                     ->when($filters['q'] !== '', function ($q) use ($filters) {
@@ -47,8 +50,8 @@ class TellerController extends Controller
                                 ->orWhereHas('user', fn ($user) => $user->where('name', 'like', $term)->orWhere('email', 'like', $term));
                         });
                     })
-                    ->when($filters['from'], fn ($q, $from) => $q->whereRaw('COALESCE(transacted_at, created_at) >= ?', [$from.' 00:00:00']))
-                    ->when($filters['to'], fn ($q, $to) => $q->whereRaw('COALESCE(transacted_at, created_at) <= ?', [$to.' 23:59:59']));
+                    ->when($filters['from'], fn ($q, $from) => $q->whereRaw('COALESCE(transacted_at, created_at) >= ?', [Carbon::parse($from, $timezone)->startOfDay()->utc()->toDateTimeString()]))
+                    ->when($filters['to'], fn ($q, $to) => $q->whereRaw('COALESCE(transacted_at, created_at) <= ?', [Carbon::parse($to, $timezone)->endOfDay()->utc()->toDateTimeString()]));
             })
             ->orderByRaw('COALESCE(transacted_at, created_at) DESC')->orderByDesc('id')
             ->paginate($activeView === 'dashboard' ? 5 : 12)->withQueryString();

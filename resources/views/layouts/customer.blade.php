@@ -13,6 +13,7 @@
         href="{{ asset('assets/customer.css') }}?v={{ filemtime(public_path('assets/customer.css')) }}">
     <script src="{{ asset('assets/customer.js') }}?v={{ filemtime(public_path('assets/customer.js')) }}" defer></script>
     @stack('styles')
+    <script src="{{ asset('assets/local-time.js') }}?v={{ filemtime(public_path('assets/local-time.js')) }}" defer></script>
     @stack('scripts')
 </head>
 
