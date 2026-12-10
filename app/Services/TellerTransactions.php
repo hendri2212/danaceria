@@ -52,11 +52,37 @@ class TellerTransactions
         }, 3);
     }
 
-    private function ensureFunds(User $customer, int $amount): void
+    public function updateType(int $id, string $type): void
+    {
+        DB::transaction(function () use ($id, $type) {
+            $ownerId = Transaction::whereKey($id)->value('user_id');
+            abort_if($ownerId === null, 404);
+            // Match the customer-first lock order used by deposits, withdrawals and transfers.
+            $customer = User::where('role', 'customer')->lockForUpdate()->findOrFail($ownerId);
+            $record = $customer->transactions()->whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($record->isTransfer()) {
+                throw ValidationException::withMessages(['type' => 'Jenis transfer tidak dapat diubah per catatan. Kedua sisi transfer harus dikoreksi bersama.']);
+            }
+            if ($record->type === $type) {
+                return;
+            }
+            if ($type === 'out') {
+                // Remove the old credit and apply the new debit: balance falls by twice the amount.
+                $this->ensureFunds($customer, 2 * (int) $record->amount, 'type');
+            }
+            if (in_array($record->title, ['Setoran tunai', 'Penarikan tunai'], true)) {
+                $record->title = $type === 'in' ? 'Setoran tunai' : 'Penarikan tunai';
+            }
+            $record->type = $type;
+            $record->save();
+        }, 3);
+    }
+
+    private function ensureFunds(User $customer, int $amount, string $field = 'amount'): void
     {
         $balance = (int) $customer->transactions()->selectRaw("COALESCE(SUM(CASE WHEN type = 'in' THEN amount ELSE -amount END), 0) as balance")->value('balance');
         if ($amount > $balance) {
-            throw ValidationException::withMessages(['amount' => 'Saldo tidak mencukupi. Saldo tersedia: Rp '.number_format($balance, 0, ',', '.').'.']);
+            throw ValidationException::withMessages([$field => 'Saldo tidak mencukupi. Saldo tersedia: Rp '.number_format($balance, 0, ',', '.').'.']);
         }
     }
 }

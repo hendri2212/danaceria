@@ -35,6 +35,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/teller', [\App\Http\Controllers\TellerController::class, 'index'])->name('teller');
         Route::get('/customer', fn () => redirect()->route('teller', ['view' => 'customers']))->name('customer');
         Route::post('/transactions', [TransactionController::class, 'store'])->block(10, 10)->name('transactions.store');
+        Route::patch('/transactions/{transaction}/type', [TransactionController::class, 'updateType'])->whereNumber('transaction')->name('transactions.update-type');
         Route::patch('/transactions/{transaction}/time', [TransactionController::class, 'updateTime'])->whereNumber('transaction')->name('transactions.update-time');
         Route::post('/transactions/transfer', [TransactionController::class, 'transfer'])->block(10, 10)->name('transactions.transfer');
         Route::post('/teller/customers', [\App\Http\Controllers\TellerCustomerController::class, 'store'])->name('teller.customers.store');

@@ -214,6 +214,73 @@ class TellerTest extends TestCase
         $this->assertSame($original, $record->fresh()->transacted_at->toDateTimeString());
     }
 
+    public function test_type_correction_updates_balance_and_default_title_without_changing_other_fields(): void
+    {
+        $customer = $this->user();
+        $this->deposit($customer, 100000);
+        $record = Transaction::create(['user_id' => $customer->id, 'type' => 'in', 'amount' => 100000, 'title' => 'Setoran tunai', 'description' => 'Koreksi', 'transacted_at' => now()->subDay()]);
+        $original = $record->only(['user_id', 'amount', 'description', 'transacted_at', 'created_at']);
+        $history = '/teller?view=riwayat&user_id='.$customer->id;
+        $url = '/transactions/'.$record->id.'/type';
+        $this->actingAs($this->user('admin'));
+        $this->get($history)->assertOk()->assertSee('Edit jenis transaksi');
+        $this->from($history)->patch($url, ['type' => 'out', 'amount' => 1, 'user_id' => $this->user()->id])->assertRedirect($history)->assertSessionHasNoErrors();
+        $this->assertSame('out', $record->fresh()->type);
+        $this->assertSame('Penarikan tunai', $record->fresh()->title);
+        $this->assertEquals($original, $record->fresh()->only(array_keys($original)));
+        $this->get('/teller')->assertViewHas('metrics', fn ($metrics) => $metrics['balance'] === 0);
+        // A repeated save must not deduct funds twice.
+        $this->patch($url, ['type' => 'out'])->assertSessionHasNoErrors();
+        $this->actingAs($customer)->get('/')->assertViewHas('balance', 0);
+        $this->actingAs($this->user('admin'))->patch($url, ['type' => 'in'])->assertSessionHasNoErrors();
+        $this->assertSame('Setoran tunai', $record->fresh()->title);
+        $this->get('/teller')->assertViewHas('metrics', fn ($metrics) => $metrics['balance'] === 200000);
+        $record->update(['title' => 'Catatan khusus']);
+        $this->patch($url, ['type' => 'out'])->assertSessionHasNoErrors();
+        $this->assertSame('Catatan khusus', $record->fresh()->title);
+        $this->assertDatabaseCount('transactions', 2);
+    }
+
+    public function test_type_correction_rejects_negative_balance_invalid_input_and_unauthorized_access(): void
+    {
+        $customer = $this->user();
+        $this->deposit($customer, 100000);
+        $record = $customer->transactions()->firstOrFail();
+        $url = '/transactions/'.$record->id.'/type';
+        $this->patch($url, ['type' => 'out'])->assertRedirect(route('login'));
+        foreach (['customer', 'teller'] as $role) {
+            $this->actingAs($this->user($role))->patch($url, ['type' => 'out'])->assertForbidden();
+        }
+        $this->actingAs($this->user('admin'));
+        $this->from('/teller?view=riwayat')->patch($url, ['type' => 'out', 'editing_type_transaction' => $record->id])->assertSessionHasErrors('type');
+        $this->get('/teller?view=riwayat')->assertOk()->assertSee('Saldo tidak mencukupi.');
+        foreach (['', 'invalid'] as $type) {
+            $this->patch($url, ['type' => $type])->assertSessionHasErrors('type');
+        }
+        $this->patch('/transactions/999999/type', ['type' => 'out'])->assertNotFound();
+        $nonCustomer = Transaction::create(['user_id' => $this->user('admin')->id, 'type' => 'in', 'amount' => 100, 'transacted_at' => now()]);
+        $this->patch('/transactions/'.$nonCustomer->id.'/type', ['type' => 'out'])->assertNotFound();
+        $this->assertSame('in', $record->fresh()->type);
+        $this->assertSame('Saldo awal', $record->fresh()->title);
+    }
+
+    public function test_transfer_types_cannot_be_changed_individually(): void
+    {
+        $from = $this->user();
+        $to = $this->user();
+        $this->deposit($from);
+        $this->actingAs($this->user('admin'));
+        $this->post('/transactions/transfer', $this->payload(['from_user_id' => $from->id, 'to_user_id' => $to->id]))->assertSessionHasNoErrors();
+        $records = Transaction::where('title', 'like', 'Transfer %')->get();
+        $this->assertCount(2, $records);
+        foreach ($records as $record) {
+            $this->patch('/transactions/'.$record->id.'/type', ['type' => $record->type === 'in' ? 'out' : 'in'])->assertSessionHasErrors('type');
+            $this->assertSame($record->type, $record->fresh()->type);
+            $this->get('/teller?view=riwayat')->assertDontSee(route('transactions.update-type', $record->id), false);
+        }
+        $this->assertDatabaseCount('transactions', 3);
+    }
+
     public function test_history_filters_and_pagination(): void
     {
         $customer = $this->user();

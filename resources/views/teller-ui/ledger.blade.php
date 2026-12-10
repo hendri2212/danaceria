@@ -8,7 +8,7 @@
             $time = $transaction->transacted_at ?? $transaction->created_at;
             $reference = 'DC-' . str_pad((string) $transaction->id, 6, '0', STR_PAD_LEFT);
         @endphp
-        <details class="ledger-row" @if ((string) old('editing_transaction') === (string) $transaction->id) open @endif>
+        <details class="ledger-row" @if ((string) old('editing_transaction') === (string) $transaction->id || (string) old('editing_type_transaction') === (string) $transaction->id) open @endif>
             <summary><span class="ledger-person"><span class="transaction-icon {{ $incoming ? 'mint' : 'peach' }}"><x-icon
                             :name="$incoming ? 'arrow-down' : 'arrow-up'"
                             :size="20" /></span><span><strong>{{ $transaction->user?->name ?? 'Customer tidak tersedia' }}</strong><small>{{ $transaction->title ?: ($incoming ? 'Uang masuk' : 'Uang keluar') }}</small></span></span><span
@@ -41,6 +41,27 @@
                     </div>
                 </dl>
                 @if ($activeView === 'riwayat')
+                    @if ($transaction->isTransfer())
+                        <p>Jenis transfer tidak dapat diubah per catatan. Kedua sisi transfer harus dikoreksi bersama.</p>
+                    @else
+                        <details class="transaction-time-editor" @if ((string) old('editing_type_transaction') === (string) $transaction->id) open @endif>
+                            <summary class="text-link">Edit jenis transaksi</summary>
+                            <form action="{{ route('transactions.update-type', $transaction->id) }}" method="POST">
+                                @csrf
+                                @method('PATCH')
+                                <input type="hidden" name="editing_type_transaction" value="{{ $transaction->id }}">
+                                <div class="admin-field">
+                                    <label for="edit-type-{{ $transaction->id }}">Jenis transaksi</label>
+                                    <select id="edit-type-{{ $transaction->id }}" name="type" required>
+                                        <option value="in" @selected(((string) old('editing_type_transaction') === (string) $transaction->id ? old('type') : $transaction->type) === 'in')>Uang masuk</option>
+                                        <option value="out" @selected(((string) old('editing_type_transaction') === (string) $transaction->id ? old('type') : $transaction->type) === 'out')>Uang keluar</option>
+                                    </select>
+                                    <small>Nominal tetap Rp {{ number_format($transaction->amount, 0, ',', '.') }}. Mengubah {{ $incoming ? 'masuk menjadi keluar mengurangi' : 'keluar menjadi masuk menambah' }} saldo Rp {{ number_format(2 * $transaction->amount, 0, ',', '.') }}. Saldo akhir tidak boleh negatif.</small>
+                                </div>
+                                <button class="primary-button" type="submit">Simpan jenis transaksi</button>
+                            </form>
+                        </details>
+                    @endif
                     <details class="transaction-time-editor" @if ((string) old('editing_transaction') === (string) $transaction->id) open @endif>
                         <summary class="text-link">Edit tanggal & jam</summary>
                         <form action="{{ route('transactions.update-time', $transaction->id) }}" method="POST">

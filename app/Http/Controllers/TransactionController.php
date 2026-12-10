@@ -38,6 +38,17 @@ class TransactionController extends Controller
         return $this->process($request, $data, fn () => $service->transfer($data));
     }
 
+    public function updateType(Request $request, int $transaction, TellerTransactions $service)
+    {
+        abort_unless($request->user()?->role === 'admin', 403);
+        $data = $request->validate([
+            'type' => ['required', Rule::in(['in', 'out'])],
+        ], TellerValidation::MESSAGES, TellerValidation::ATTRIBUTES);
+        $service->updateType($transaction, $data['type']);
+
+        return back()->with('success', 'Jenis transaksi berhasil diperbarui. Saldo sudah disesuaikan.');
+    }
+
     public function updateTime(Request $request, int $transaction)
     {
         abort_unless($request->user()?->role === 'admin', 403);
